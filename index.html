@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>로지 콜 지도</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root{
+  --ink:#111; --sub:#5b6472; --line:#e6e9ef; --bg:#fff;
+  --blue:#2563EB; --blue2:#1E6BFF; --red:#F41E1E; --orange:#F97316; --orange-d:#C2410C;
+  --purple:#7C3AED; --green:#16A34A; --amber:#F59E0B;
+  --sans:"Pretendard Variable","Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0; padding:0; height:100%; overflow:hidden; background:#DDE6F2; font-family:var(--sans); color:var(--ink);}
+button{font-family:inherit; cursor:pointer;}
+#map{position:fixed; inset:0; z-index:1; background:#DDE6F2;}
+.leaflet-container{font-family:var(--sans); background:#DDE6F2;}
+.leaflet-tile-pane{filter:saturate(.72) brightness(1.03) contrast(.94);}
+.leaflet-control-attribution{font-size:9px; line-height:1.3; background:rgba(255,255,255,.72);}
+.leaflet-control-zoom{display:none;}
+.lp0{background:none; border:none;}
+
+/* ── 상단 ─────────────────────────────── */
+.topbar{position:fixed; top:max(6px, env(safe-area-inset-top)); left:8px; right:8px; z-index:900;
+  display:flex; align-items:center; gap:6px; pointer-events:none;}
+.topbar > *{pointer-events:auto;}
+.brand{flex:0 0 auto; height:40px; display:flex; align-items:center; gap:5px; padding:0 9px; background:rgba(17,17,17,.92); color:#fff;
+  border-radius:12px; box-shadow:0 3px 10px rgba(0,0,0,.25); font-size:13px; font-weight:800; letter-spacing:-.3px; white-space:nowrap;}
+.brand .dot{width:9px; height:9px; border-radius:50%; background:#9CA3AF; flex:0 0 auto;}
+.brand .dot.on{background:#22C55E; box-shadow:0 0 0 2px rgba(34,197,94,.25);}
+.brand .dot.wait{background:var(--amber);}
+.brand .dot.err{background:#EF4444;}
+.brand .dot.off{background:#9CA3AF;}
+.brand .logo{font-size:15px; line-height:1;}
+.chips{flex:1 1 auto; min-width:0; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:3px 2px; -webkit-overflow-scrolling:touch;}
+.chips::-webkit-scrollbar{display:none;}
+.chip{flex:0 0 auto; display:flex; align-items:center; gap:5px; height:36px; padding:0 10px 0 4px; border-radius:999px; border:2px solid #fff;
+  background:rgba(255,255,255,.96); box-shadow:0 2px 8px rgba(0,0,0,.22); font-size:12.5px; font-weight:700; color:#222; white-space:nowrap;}
+.chip b{display:inline-flex; align-items:center; justify-content:center; height:26px; min-width:38px; padding:0 7px; border-radius:999px;
+  background:var(--blue); color:#fff; font-size:13px; font-weight:800; letter-spacing:-.2px;}
+.chip.tk b{background:var(--orange);}
+.chip span{max-width:82px; overflow:hidden; text-overflow:ellipsis;}
+.chip.on{border-color:#111; background:#111; color:#fff; box-shadow:0 4px 12px rgba(0,0,0,.35); transform:translateY(-1px);}
+.chip.on b{background:#fff; color:#111;}
+.chip.tk.on b{background:var(--orange); color:#fff;}
+.chip .vias{font-size:10px; color:var(--purple); font-weight:800;}
+.chip.on .vias{color:#C4B5FD;}
+.iconbtn{flex:0 0 auto; height:40px; min-width:40px; padding:0 9px; border-radius:12px; border:none; background:rgba(17,17,17,.92); color:#fff;
+  font-size:16px; display:flex; align-items:center; justify-content:center; gap:3px; box-shadow:0 3px 10px rgba(0,0,0,.25);}
+.iconbtn small{font-size:11px; font-weight:800;}
+#btnFilter{display:none;}
+body.short #btnFilter{display:flex;}
+
+/* 필터 줄 */
+.filterrow{position:fixed; z-index:880; left:8px; right:8px; top:calc(max(6px, env(safe-area-inset-top)) + 46px);
+  display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px;}
+.filterrow::-webkit-scrollbar{display:none;}
+.filterrow button{flex:0 0 auto; height:30px; padding:0 11px; border-radius:999px; border:none; font-size:12px; font-weight:700;
+  background:rgba(255,255,255,.94); color:#374151; box-shadow:0 2px 6px rgba(0,0,0,.18); white-space:nowrap;}
+.filterrow button.on{background:#111; color:#fff;}
+body.short .filterrow{display:none; top:calc(max(6px, env(safe-area-inset-top)) + 46px); background:rgba(255,255,255,.92); border-radius:12px; padding:6px; box-shadow:0 6px 18px rgba(0,0,0,.22);}
+body.short.filter-open .filterrow{display:flex;}
+
+/* 빈 상태 */
+.empty{position:fixed; z-index:850; left:50%; top:44%; transform:translate(-50%,-50%); width:min(330px, 88vw);
+  background:#fff; border-radius:18px; box-shadow:0 10px 30px rgba(0,0,0,.28); padding:16px 14px 14px; display:flex; flex-direction:column; gap:7px; text-align:center;}
+.empty h3{margin:0 0 2px; font-size:15.5px; letter-spacing:-.3px;}
+.empty p{margin:0 0 4px; font-size:12px; color:var(--sub); line-height:1.45;}
+.empty .ebtn{height:40px; border-radius:11px; border:1.5px solid #e5e7eb; background:#f8fafc; font-size:13px; font-weight:800; color:#111;}
+.empty .ebtn.primary{background:var(--blue2); border-color:var(--blue2); color:#fff;}
+.empty .ebtn.dark{background:#111; border-color:#111; color:#fff;}
+.empty.small{padding:10px 12px; font-size:12.5px; font-weight:700; color:#374151; width:auto; max-width:88vw; white-space:nowrap;}
+
+/* ── 하단 바 / 시트 ────────────────────── */
+.bottom{position:fixed; z-index:900; left:8px; right:8px; bottom:max(8px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:6px;}
+.bar{min-height:50px; display:flex; align-items:center; gap:8px; padding:6px 10px 6px 12px; background:#fff; border-radius:15px;
+  box-shadow:0 6px 20px rgba(0,0,0,.28);}
+.bar-line{flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden;}
+.bar-line .muted{color:var(--sub); font-weight:600;}
+.bfee{flex:0 0 auto; display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:8px; background:var(--blue); color:#fff; font-size:13px; font-weight:800;}
+.bfee.tk{background:var(--orange);}
+.borig,.bdest{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; letter-spacing:-.3px;}
+.barr{flex:0 0 auto; color:var(--sub); font-weight:800;}
+.bmeta{flex:0 0 auto; font-size:11px; color:var(--sub); font-weight:700;}
+.bar-chev{flex:0 0 auto; width:30px; height:30px; border-radius:9px; background:#f2f4f8; display:flex; align-items:center; justify-content:center; font-size:12px; color:#374151;}
+.bar-chev.open{transform:rotate(180deg);}
+.sheet{display:none; background:#fff; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.3); overflow:hidden;}
+.sheet.open{display:block;}
+.sheet-inner{max-height:56dvh; overflow-y:auto; padding:10px 12px 12px; -webkit-overflow-scrolling:touch;}
+.detail{display:flex; flex-direction:column; gap:5px; font-size:12.5px;}
+.drow{display:flex; gap:8px; align-items:flex-start; line-height:1.35;}
+.dk{flex:0 0 34px; color:var(--sub); font-weight:800; font-size:11.5px; padding-top:1px;}
+.dv{flex:1 1 auto; min-width:0; font-weight:700; word-break:keep-all; overflow-wrap:anywhere;}
+.dv b{font-size:14px;}
+.tag{display:inline-block; margin-left:4px; padding:1px 6px; border-radius:6px; font-size:10.5px; font-weight:800; vertical-align:1px;}
+.tag.tk{background:#FFEDD5; color:var(--orange-d);}
+.tag.via{background:#EDE9FE; color:#6D28D9;}
+.tag.res{background:#DBEAFE; color:#1D4ED8;}
+.tag.live{background:#DCFCE7; color:#15803D;}
+.dhint{font-size:11px; color:var(--sub); font-weight:600;}
+.sheet h4{margin:10px 0 4px; font-size:12px; color:var(--sub); letter-spacing:-.1px; display:flex; align-items:center; gap:6px;}
+.sheet h4::after{content:''; flex:1 1 auto; height:1px; background:var(--line);}
+.list{display:flex; flex-direction:column; gap:4px;}
+.lrow{display:flex; align-items:center; gap:7px; width:100%; text-align:left; border:1.5px solid var(--line); background:#fbfcfe; border-radius:11px; padding:7px 8px; font-size:12px; font-weight:700; color:#111;}
+.lrow.on{border-color:#111; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.12);}
+.lrow .lfee{flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:40px; height:24px; padding:0 6px; border-radius:8px; background:var(--blue); color:#fff; font-weight:800; font-size:12px;}
+.lrow.tk .lfee{background:var(--orange);}
+.lrow .ldist{flex:0 0 auto; width:32px; color:var(--sub); font-size:11px; font-weight:700;}
+.lrow .lroute{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.lrow .lflags{flex:0 0 auto; font-size:10.5px; color:var(--purple); font-weight:800;}
+.sheet-actions{display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;}
+.sbtn{flex:1 1 auto; min-width:88px; height:36px; border-radius:10px; border:1.5px solid #e5e7eb; background:#f8fafc; font-size:12px; font-weight:800; color:#111;}
+.sbtn.primary{background:var(--blue2); border-color:var(--blue2); color:#fff;}
+
+/* ── 핀 ───────────────────────────────── */
+.pinFocus{position:absolute; left:0; top:0; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; filter:drop-shadow(0 3px 4px rgba(0,0,0,.3)); white-space:nowrap;}
+.pinRow{display:flex; align-items:stretch;}
+.pinTag{padding:6px 9px; color:#fff; font-weight:800; font-size:14.5px; display:flex; align-items:center; letter-spacing:-.3px;}
+.pinOrig .pinTag{background:#111;}
+.pinDest .pinTag{background:var(--red);}
+.pinLabel{background:#fff; color:#111; padding:3px 8px 3px 9px; display:flex; flex-direction:column; justify-content:center; line-height:1.12;}
+.pinLabel b{font-size:14px; font-weight:800; letter-spacing:-.3px;}
+.pinLabel span{font-size:10.5px; color:#4b5563; font-weight:700;}
+.pinTip{width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid #111;}
+.pinDest .pinTip{border-top-color:var(--red);}
+.pinVia{position:absolute; left:0; top:0; transform:translate(-50%,-50%); background:#fff; border:2px dashed var(--purple); color:#5B21B6; font-size:11px; font-weight:800; padding:2px 7px; border-radius:999px; box-shadow:0 2px 5px rgba(0,0,0,.2); white-space:nowrap;}
+.feePin{position:absolute; left:0; top:0; transform:translate(-50%,-100%); background:#fff; border:2px solid var(--blue); color:#1D4ED8; font-weight:800; font-size:12.5px;
+  padding:2px 8px; border-radius:999px; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.28);}
+.feePin.tk{border-color:var(--orange); color:var(--orange-d);}
+.feePin::after{content:''; position:absolute; left:50%; top:100%; transform:translateX(-50%); border:5px solid transparent; border-top-color:var(--blue); margin-top:-1px;}
+.feePin.tk::after{border-top-color:var(--orange);}
+.meDot{position:absolute; left:0; top:0; width:17px; height:17px; border-radius:50%; background:#2F7CFF; border:3px solid #fff;
+  box-shadow:0 0 0 7px rgba(47,124,255,.20), 0 2px 6px rgba(0,0,0,.35); transform:translate(-50%,-50%);}
+.meLbl{position:absolute; left:0; top:0; transform:translate(12px,-50%); background:#fff; color:#1D4ED8; font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.25); white-space:nowrap;}
+
+/* ── 토스트 ────────────────────────────── */
+.toast{position:fixed; z-index:2500; left:50%; top:calc(max(6px, env(safe-area-inset-top)) + 96px); transform:translateX(-50%) translateY(-12px);
+  background:rgba(17,17,17,.94); color:#fff; font-size:12.5px; font-weight:700; padding:8px 14px; border-radius:999px; opacity:0; pointer-events:none;
+  transition:opacity .18s, transform .18s; box-shadow:0 6px 18px rgba(0,0,0,.3); white-space:nowrap; max-width:92vw; overflow:hidden; text-overflow:ellipsis;}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+/* ── 모달 ─────────────────────────────── */
+.modal{position:fixed; inset:0; z-index:2000; background:rgba(10,14,22,.55); display:none; align-items:flex-end; justify-content:center;}
+.modal.open{display:flex;}
+.mbox{width:100%; max-width:520px; max-height:92dvh; background:#fff; border-radius:20px 20px 0 0; display:flex; flex-direction:column; box-shadow:0 -8px 30px rgba(0,0,0,.35);}
+.mhead{flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px 10px; border-bottom:1px solid var(--line); font-size:15px; font-weight:800; letter-spacing:-.3px;}
+.mhead .x{width:32px; height:32px; border-radius:10px; border:none; background:#f2f4f8; font-size:14px; color:#374151;}
+.mbody{flex:1 1 auto; overflow-y:auto; padding:12px 14px 16px; font-size:13px; line-height:1.55; -webkit-overflow-scrolling:touch;}
+.mbody h3{margin:14px 0 6px; font-size:13.5px; letter-spacing:-.2px;}
+.mbody h3:first-child{margin-top:0;}
+.mbody p{margin:5px 0;}
+.mbody ul,.mbody ol{margin:4px 0 6px; padding-left:18px;}
+.mbody li{margin:3px 0;}
+.mbody code,.mbody pre{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11.5px;}
+.mbody code{background:#f1f5f9; padding:1px 4px; border-radius:4px; word-break:break-all;}
+.mbody pre{margin:5px 0; padding:8px 9px; background:#0f172a; color:#e2e8f0; border-radius:9px; white-space:pre-wrap; word-break:break-all; line-height:1.4;}
+.mbody .mut{color:var(--sub); font-weight:600; font-size:11.5px;}
+.copyrow{display:flex; align-items:flex-start; gap:6px; margin:5px 0;}
+.copyrow .cv{flex:1 1 auto; min-width:0; padding:7px 8px; background:#f8fafc; border:1px solid var(--line); border-radius:9px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; word-break:break-all; line-height:1.4; max-height:74px; overflow:auto;}
+.copybtn{flex:0 0 auto; height:32px; padding:0 10px; border-radius:9px; border:none; background:#111; color:#fff; font-size:11.5px; font-weight:800; white-space:nowrap;}
+.roomrow{display:flex; gap:6px; align-items:center;}
+.roomrow input{flex:1 1 auto; min-width:0; height:38px; border:1.5px solid #d1d5db; border-radius:10px; padding:0 10px; font-size:14px; font-weight:700; font-family:ui-monospace,Menlo,Consolas,monospace;}
+.roomrow button{height:38px; padding:0 13px; border-radius:10px; border:none; background:var(--blue2); color:#fff; font-weight:800; font-size:12.5px;}
+.statusline{margin:6px 0 2px; font-size:12px; font-weight:700; color:#374151;}
+.statusline .dot{display:inline-block; width:9px; height:9px; border-radius:50%; background:#9CA3AF; margin-right:4px;}
+.statusline .dot.on{background:#22C55E;}
+.statusline .dot.wait{background:var(--amber);}
+.statusline .dot.err{background:#EF4444;}
+.sec{border:1px solid var(--line); border-radius:12px; padding:9px 10px; margin:8px 0;}
+.sec > b.ttl{display:block; font-size:12.5px; margin-bottom:4px;}
+.btnmini{height:32px; padding:0 10px; border-radius:9px; border:1.5px solid #e5e7eb; background:#f8fafc; font-size:11.5px; font-weight:800;}
+textarea#pasteArea{width:100%; height:180px; border:1.5px solid #d1d5db; border-radius:11px; padding:9px 10px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; resize:vertical; line-height:1.45;}
+.mbtns{display:flex; gap:6px; margin-top:8px;}
+.btn{flex:1 1 auto; height:42px; border-radius:11px; border:1.5px solid #e5e7eb; background:#f8fafc; font-size:13px; font-weight:800;}
+.btn.primary{background:var(--blue2); border-color:var(--blue2); color:#fff;}
+.hint{font-size:12px; color:var(--sub); margin:0 0 8px; line-height:1.5;}
+
+/* ── 분할 화면(짧은 높이) — 바를 더 얇게 압축 ─── */
+body.short .brand, body.short .iconbtn{height:36px;}
+body.short .iconbtn{min-width:36px; padding:0 7px; font-size:14px; border-radius:10px;}
+body.short .chip{height:32px; font-size:12px; padding:0 8px 0 3px;}
+body.short .chip b{height:22px; min-width:34px; font-size:12px;}
+body.short .bar{min-height:44px; padding:4px 8px 4px 10px; border-radius:13px;}
+body.short .bfee{height:22px; font-size:12px;}
+body.short .bottom{gap:4px;}
+body.short .toast{top:calc(max(6px, env(safe-area-inset-top)) + 54px);}
+body.short .pinTag{font-size:13px; padding:5px 7px;}
+body.short .pinLabel b{font-size:13px;}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- 상단 -->
+<div class="topbar" id="topbar">
+  <div class="brand" id="brand"><span class="logo">🗺️</span><span class="dot" id="connDot"></span><b id="brandN">0</b></div>
+  <div class="chips" id="chips"></div>
+  <button class="iconbtn" id="btnFilter" title="필터">☰<small>필터</small></button>
+  <button class="iconbtn" id="btnPaste" title="텍스트 붙여넣기">📋</button>
+  <button class="iconbtn" id="btnSet" title="MacroDroid 설정법">⚙️</button>
+</div>
+
+<div class="filterrow" id="filterRow">
+  <button data-f="all" class="on">전체</button>
+  <button data-f="fee">요금 높은 순</button>
+  <button data-f="high">3만↑</button>
+  <button data-f="taksong">탁송만</button>
+  <button data-f="novia">경유 제외</button>
+</div>
+
+<!-- 빈 상태 -->
+<div class="empty" id="empty">
+  <h3>아직 받은 콜이 없어요</h3>
+  <p>로지 화면을 MacroDroid가 읽어서 쏘면<br>여기에 콜이 바로 지도로 떠요.</p>
+  <button class="ebtn primary" id="btnSample">🧪 샘플 콜 테스트</button>
+  <button class="ebtn" id="btnPaste2">📋 텍스트 붙여넣기</button>
+  <button class="ebtn dark" id="btnSet2">⚙️ MacroDroid 설정법</button>
+</div>
+
+<!-- 하단 -->
+<div class="bottom" id="bottom">
+  <div class="sheet" id="sheet">
+    <div class="sheet-inner">
+      <div class="detail" id="detail"></div>
+      <h4>콜 목록</h4>
+      <div class="list" id="list"></div>
+      <div class="sheet-actions">
+        <button class="sbtn" id="btnSample3">🧪 샘플 콜 테스트</button>
+        <button class="sbtn" id="btnPaste3">📋 텍스트 붙여넣기</button>
+        <button class="sbtn" id="btnClear">🗑 지우기</button>
+      </div>
+    </div>
+  </div>
+  <div class="bar" id="bar">
+    <div class="bar-line" id="barLine"><span class="muted">받은 콜 없음</span></div>
+    <div class="bar-chev" id="barChev">▲</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 붙여넣기 모달 -->
+<div class="modal" id="mPaste">
+  <div class="mbox">
+    <div class="mhead"><b>📋 로지 화면 텍스트 붙여넣기</b><button class="x" data-close="mPaste">✕</button></div>
+    <div class="mbody">
+      <p class="hint">로지 목록 화면의 글자를 복사해 붙여넣으면 바로 지도에 떠요.<br>
+      「거리 → 출발지 → 도착지」가 줄줄이 이어져 있어도, 탭(|)으로 구분돼 있어도 인식해요.</p>
+      <textarea id="pasteArea" placeholder="예)&#10;2.1&#10;45ⓚ경)창곡동547-12전통맛집할매순대국>→감이동500&#10;과1)용인풍덕천동e편한세상시티수지"></textarea>
+      <div class="mbtns">
+        <button class="btn primary" id="btnPasteGo">지도에 띄우기</button>
+        <button class="btn" id="btnSample4">🧪 샘플 콜 테스트</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 모달 -->
+<div class="modal" id="mSet">
+  <div class="mbox">
+    <div class="mhead"><b>⚙️ MacroDroid 설정법 · 방 설정</b><button class="x" data-close="mSet">✕</button></div>
+    <div class="mbody" id="setBody">
+      <div class="sec">
+        <b class="ttl">1. 실시간 방 코드 (MacroDroid와 같은 방)</b>
+        <div class="roomrow">
+          <input id="roomInput" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="방 코드">
+          <button id="btnRoomApply">적용</button>
+        </div>
+        <div class="statusline"><span class="dot" id="setDot"></span><span id="setStatus">연결 중…</span></div>
+        <div class="mut">이 주소로도 방을 바꿀 수 있어요: <code id="roomUrl">?room=</code></div>
+      </div>
+
+      <div class="sec">
+        <b class="ttl">2. MacroDroid가 쏠 주소 (HTTP PUT)</b>
+        <div class="copyrow"><div class="cv" id="mdUrl"></div><button class="copybtn" id="cpUrl">복사</button></div>
+        <div class="mut">Content-Type: <code>application/json</code> · Method: <code>PUT</code></div>
+        <div class="mut">이 앱은 API 키 없이 이 REST 주소를 <b>EventSource(SSE)</b>로 직접 구독하고, 안 되면 1.2초 폴링으로 받아요.</div>
+      </div>
+
+      <div class="sec">
+        <b class="ttl">3. 요청 본문 (Body)</b>
+        <div class="copyrow"><div class="cv" id="mdBody">{"raw":"{v=ScreenContents}","ts":"{epoch_time}"}</div><button class="copybtn" id="cpBody">복사</button></div>
+        <div class="mut">본문 안 <code>{v=ScreenContents}</code>는 MacroDroid의 <b>매직 텍스트</b>예요. 타이핑 말고 <b>매직 텍스트 삽입 버튼(…)</b>으로 변수를 넣어 주세요.</div>
+        <div class="mut" style="margin-top:4px">JSON 오류가 나면 → 대체 본문:</div>
+        <div class="copyrow"><div class="cv" id="mdBody2">{"raw":{vjson=ScreenContents},"ts":{epoch_time}}</div><button class="copybtn" id="cpBody2">복사</button></div>
+      </div>
+
+      <h3>① 준비 — 접근성 켜기 (한 번만)</h3>
+      <p>MacroDroid 앱 → <b>설정</b> → <b>접근성</b> → <b>MacroDroid UI 상호작용</b> 서비스 켜기 <span class="mut">(화면 내용 읽기에 필요)</span></p>
+
+      <h3>② 매크로 만들기</h3>
+      <p><b>트리거</b> — 둘 중 하나를 고르세요.</p>
+      <ul>
+        <li><b>A. 플로팅 버튼</b> (내가 누를 때): 새 매크로 → 트리거 추가 → <b>플로팅 버튼</b> → “플로팅 버튼 누르기”</li>
+        <li><b>B. 자동</b> (로지가 켜져 있으면 5초마다): 트리거 추가 → <b>정기 간격</b> → 5초<br>+ 조건 추가 → <b>애플리케이션 실행 중</b> → 로지</li>
+      </ul>
+      <p><b>액션 1 — 화면 내용 읽기</b></p>
+      <ul>
+        <li>액션 추가 → <b>화면 내용 읽기</b> (Read Screen Contents)</li>
+        <li>변수 → 새 딕셔너리 변수 <code>ScreenContents</code></li>
+        <li>옵션은 모두 그대로 두기</li>
+      </ul>
+      <p><b>액션 2 — HTTP 요청</b></p>
+      <ul>
+        <li>액션 추가 → <b>HTTP 요청</b> (HTTP Request)</li>
+        <li>요청 메서드: <code>PUT</code></li>
+        <li>URL: 위 <b>2. 주소</b> (복사해서 붙여넣기)</li>
+        <li>콘텐츠 본문 → 형식 <code>application/json</code> · 본문: 위 <b>3. 요청 본문</b></li>
+        <li>“다음 동작 전에 완료 대기” 체크</li>
+      </ul>
+
+      <h3>③ 확인</h3>
+      <ul>
+        <li>로지 앱을 켜고 매크로를 실행 → 이 화면 위 점이 🟢이고 콜이 뜨면 성공</li>
+        <li>콜이 안 뜨면 방 코드가 같은지(위 1번) 확인하세요</li>
+        <li>스크롤로 화면 밖에 있는 줄은 읽히지 않아요 — 로지 목록 글자 크기를 조금 줄이면 한 화면에 더 많이 잡혀요</li>
+      </ul>
+      <div class="sec">
+        <b class="ttl">MacroDroid 없이 터미널로 테스트</b>
+        <div class="copyrow"><div class="cv" id="curlCmd"></div><button class="copybtn" id="cpCurl">복사</button></div>
+      </div>
+
+      <div class="sec">
+        <b class="ttl">내 위치 (지도 파란 점)</b>
+        <div class="statusline" id="locText"></div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btnmini" id="btnGps">📍 GPS 현위치 쓰기</button>
+          <button class="btnmini" id="btnDefaultLoc">성남 태평동 기본 위치</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════════════════
+   로지 콜 실시간 지도 — 단일 파일 웹앱 (API 키 없음)
+   · Firebase RTDB REST /logiLive/{room} — EventSource(SSE) + 폴링 폴백
+   · MacroDroid 가 화면 텍스트를 PUT → 즉시 파싱 → Leaflet 지도 핀
+   ══════════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+
+/* ── 설정 ────────────────────────────────────────────────────────── */
+const DB_URL = 'https://suwon-carpool-1230-default-rtdb.asia-southeast1.firebasedatabase.app';
+const LS_ROOM = 'logiMap.room.v1';
+const LS_GEO  = 'logiMap.geo.v1';
+
+/* 내장 좌표 캐시 — Nominatim(OSM) 로 미리 받아 둔 한국 주요 동/읍/면/역 좌표 */
+const GEO_BUILTIN = {"창곡동":[37.46604,127.14858],"감이동":[37.50096,127.16476],"풍덕천동":[37.33072,127.09205],"판교제":[37.41136,127.0996],"광명시청":[37.47856,126.86464],"방이동":[37.51561,127.11099],"일원동":[37.48564,127.08893],"운중동":[37.3977,127.06586],"판교원마을":[37.38729,127.0902],"태전동":[37.39038,127.22346],"잠실":[37.51257,127.09439],"호평동":[37.65764,127.24659],"도곡동":[37.48584,127.03331],"야탑동":[37.41074,127.14297],"목련마을":[37.40543,127.1548],"정자동":[37.36628,127.11873],"동백동":[37.27748,127.15256],"월드메르디앙":[37.2856,127.15206],"수지고등학교":[37.33072,127.09205],"대치동":[37.50944,127.06707],"서초동":[37.49177,127.00768],"수진동":[37.43555,127.12299],"분당동":[37.36944,127.14336],"태평동":[37.43556,127.12315],"서판교":[37.38995,127.09859],"판교":[37.38995,127.09859],"성남시청":[37.42009,127.12661],"수원대":[37.21004,126.97578],"신흥동":[37.44227,127.15001],"단대동":[37.45155,127.15981],"산성동":[37.44661,127.15507],"양지동":[37.46086,127.1642],"복정동":[37.4671,127.12882],"고등동":[37.43052,127.09599],"위례동":[37.46978,127.12653],"성남동":[37.43141,127.12337],"중앙동":[37.43887,127.15254],"금광동":[37.43674,127.1701],"은행동":[37.45157,127.15985],"상대원동":[37.43674,127.1701],"하대원동":[37.43269,127.13808],"도촌동":[37.41467,127.15735],"여수동":[37.42423,127.12356],"갈현동":[37.41022,126.98032],"수내동":[37.37244,127.12236],"서현동":[37.38179,127.13278],"이매동":[37.38666,127.12012],"삼평동":[37.40173,127.10199],"백현동":[37.39472,127.11153],"대장동":[37.37128,127.06931],"금곡동":[37.36486,127.10691],"구미동":[37.34927,127.12414],"동원동":[37.35488,127.08692],"하산운동":[37.38193,127.07391],"석운동":[37.38024,127.04492],"궁내동":[37.37858,127.09664],"정자일로":[37.36192,127.10598],"분당":[37.39369,127.12058],"판교역":[37.39437,127.11115],"죽전동":[37.3292,127.11631],"동천동":[37.33072,127.09205],"상현동":[37.3083,127.07569],"성복동":[37.31433,127.07949],"신봉동":[37.33072,127.09205],"고기동":[37.35839,127.04901],"구갈동":[37.27551,127.11601],"신갈동":[37.27847,127.10234],"영덕동":[37.27303,127.08126],"보정동":[37.31854,127.11568],"마북동":[37.30033,127.11703],"언남동":[37.28802,127.11633],"청덕동":[37.294,127.15182],"중동":[37.26934,127.15795],"상하동":[37.26361,127.14003],"지곡동":[37.24466,127.13548],"서천동":[37.23839,127.08053],"농서동":[37.22882,127.08423],"구성동":[37.29676,127.11904],"보라동":[37.25271,127.1144],"김량장동":[37.23789,127.209],"삼가동":[37.24956,127.16534],"마평동":[37.23789,127.209],"포곡읍":[37.2559,127.21216],"모현읍":[37.33867,127.25359],"백암면":[37.16513,127.37446],"원삼면":[37.1523,127.31903],"이동읍":[37.14055,127.19981],"호수마을":[37.28483,127.15078],"수지":[37.3348,127.10018],"기흥":[37.2755,127.11641],"처인":[37.2559,127.21216],"용인시청":[37.24106,127.17763],"에버랜드":[37.29197,127.20262],"한국민속촌":[37.25948,127.12104],"송정동":[37.42641,127.25754],"경안동":[37.41126,127.25393],"쌍령동":[37.40308,127.27084],"역동":[37.40317,127.25504],"탄벌동":[37.4319,127.22279],"회덕동":[37.43583,127.2432],"목현동":[37.43321,127.21611],"오포읍":[37.36562,127.21575],"초월읍":[37.39598,127.31009],"곤지암읍":[37.34995,127.36195],"남한산성":[37.47914,127.18016],"퇴촌면":[37.45878,127.3256],"남종면":[37.50048,127.31753],"도척면":[37.3062,127.31809],"신현동":[37.36536,127.15978],"능평동":[37.35059,127.16161],"문형동":[37.3492,127.20269],"광주시청":[37.42951,127.25517],"힐스테이트":[37.38331,127.2346],"광주":[37.42908,127.25519],"평내동":[37.64808,127.23578],"일패동":[37.6212,127.18346],"이패동":[37.60833,127.19307],"삼패동":[37.59543,127.19825],"지금동":[37.60243,127.1649],"도농동":[37.60345,127.15266],"와부읍":[37.59468,127.23746],"화도읍":[37.65383,127.31968],"진접읍":[37.72284,127.19764],"오남읍":[37.69388,127.22304],"별내동":[37.65651,127.12166],"다산동":[37.61226,127.15983],"퇴계원":[37.64868,127.14336],"진건읍":[37.65753,127.17886],"조안면":[37.56882,127.29771],"남양주시청":[37.63538,127.21715],"인창동":[37.61774,127.14087],"교문동":[37.58845,127.13777],"수택동":[37.60325,127.14337],"토평동":[37.58974,127.15678],"사노동":[37.62806,127.13913],"미사동":[37.56989,127.20544],"풍산동":[37.55054,127.19019],"망월동":[37.56758,127.18759],"신장동":[37.53797,127.21637],"창우동":[37.53046,127.21548],"덕풍동":[37.55196,127.20363],"초이동":[37.53189,127.17506],"광암동":[37.52441,127.17382],"춘궁동":[37.52726,127.18383],"감일동":[37.50006,127.16835],"하남시청":[37.54177,127.2067],"하남":[37.53925,127.21487],"광명동":[37.47556,126.85382],"철산동":[37.48021,126.86781],"하안동":[37.46111,126.8699],"소하동":[37.44328,126.88234],"학온동":[37.43074,126.85408],"일직동":[37.41638,126.8847],"노온사동":[37.43977,126.84658],"옥길동":[37.46813,126.82829],"과천":[37.4289,126.98817],"별양동":[37.43055,126.99744],"부림동":[37.43307,126.99696],"주암동":[37.45159,127.0227],"내손동":[37.38212,126.97909],"오전동":[37.3636,126.96814],"포일동":[37.40456,126.99806],"고천동":[37.34283,126.9797],"청계동":[37.40435,126.99891],"산본동":[37.36289,126.91872],"금정동":[37.36051,126.93609],"재궁동":[37.36051,126.93609],"오금동":[37.35354,126.92764],"수리동":[37.35858,126.91904],"당정동":[37.35495,126.94834],"부곡동":[37.32617,126.92289],"평촌동":[37.39359,126.96723],"범계동":[37.38499,126.95463],"비산동":[37.39591,126.93834],"관양동":[37.39562,126.95989],"호계동":[37.37576,126.96213],"평안동":[37.39359,126.96723],"귀인동":[37.38311,126.96079],"박달동":[37.40896,126.89663],"석수동":[37.42061,126.91658],"안양시청":[37.39429,126.95687],"상동":[37.4966,126.74887],"송내동":[37.47987,126.76618],"심곡동":[37.48419,126.78132],"원미동":[37.4914,126.78436],"역곡동":[37.48785,126.80425],"소사동":[37.48742,126.79299],"범박동":[37.4695,126.80932],"부천시청":[37.50468,126.764],"정왕동":[37.3483,126.74094],"배곧동":[37.363,126.72036],"대야동":[37.45396,126.80061],"신천동":[37.43531,126.79068],"목감동":[37.38385,126.8556],"능곡동":[37.37008,126.80875],"월곶동":[37.3746,126.74059],"장곡동":[37.39215,126.77985],"연성동":[37.3899,126.81429],"시흥시청":[37.38208,126.80575],"고잔동":[37.31212,126.82221],"원곡동":[37.32705,126.7888],"본오동":[37.29712,126.87185],"선부동":[37.33935,126.81002],"와동":[37.34033,126.826],"초지동":[37.31938,126.81865],"성포동":[37.32169,126.84957],"월피동":[37.33394,126.84821],"사동":[37.28259,126.83352],"반월동":[37.30609,126.90223],"안산시청":[37.32202,126.83083],"영통동":[37.24551,127.06389],"매탄동":[37.27136,127.04388],"원천동":[37.27393,127.04823],"광교동":[37.28423,127.0522],"이의동":[37.284,127.05126],"망포동":[37.24551,127.06389],"권선동":[37.25739,127.02797],"곡선동":[37.24333,127.03332],"구운동":[37.27814,126.97808],"호매실동":[37.26206,126.94843],"입북동":[37.28187,126.94986],"서둔동":[37.26689,126.99891],"평동":[37.25755,126.98195],"고색동":[37.25862,126.97246],"오목천동":[37.25862,126.97246],"조원동":[37.29982,127.00899],"연무동":[37.2978,127.01018],"우만동":[37.28641,127.03681],"인계동":[37.26165,127.03186],"행궁동":[37.28404,127.01264],"화서동":[37.28753,126.99171],"세류동":[37.25683,127.00501],"천천동":[37.30373,126.98584],"율전동":[37.30208,126.9613],"파장동":[37.30373,126.98584],"이목동":[37.31862,126.99066],"당수동":[37.29121,126.94811],"수원역":[37.26551,127.00021],"수원시청":[37.26165,127.03186],"반송동":[37.19266,127.08637],"석우동":[37.21904,127.08184],"영천동":[37.21033,127.10583],"병점동":[37.20721,127.04199],"진안동":[37.22186,127.03796],"봉담읍":[37.19777,126.95518],"향남읍":[37.13728,126.92472],"남양읍":[37.18947,126.81112],"화성시청":[37.18969,126.82061],"오산":[37.14994,127.07746],"평택":[36.9925,127.11272],"평택시청":[36.9914,127.113],"김포":[37.61557,126.71578],"파주":[37.7599,126.78015],"고양":[37.65819,126.83195],"일산":[37.65478,126.81635],"의정부":[37.73807,127.03397],"양주":[37.78493,127.04578],"포천":[37.89483,127.20073],"이천":[37.28088,127.44291],"여주":[37.29829,127.63703],"양평":[37.4916,127.4875],"가평":[37.8314,127.5098],"연천":[38.0964,127.0746],"동두천":[37.90309,127.06052],"구리시청":[37.59435,127.12965],"남양주":[37.63594,127.21651],"성남":[37.42016,127.12621],"용인":[37.24057,127.17856],"안양":[37.39385,126.95706],"안산":[37.32172,126.83086],"의왕":[37.34491,126.96899],"군포":[37.36152,126.9349],"과천시청":[37.42922,126.98759],"서울시청":[37.56679,126.97842],"광화문":[37.57593,126.97682],"서울역":[37.55482,126.97222],"여의도":[37.52567,126.92522],"영등포":[37.52228,126.90786],"봉천동":[37.48032,126.94881],"노량진동":[37.50922,126.94343],"구로동":[37.50345,126.88251],"가산동":[37.46584,126.88667],"독산동":[37.46982,126.90728],"영등포동":[37.52228,126.90786],"문래동":[37.51291,126.89865],"당산동":[37.53288,126.90451],"양평동":[37.53844,126.89349],"목동":[37.54134,126.88386],"신월동":[37.52905,126.83355],"화곡동":[37.5389,126.84235],"공덕동":[37.54993,126.95929],"홍대입구":[37.55663,126.92351],"신촌동":[37.55983,126.93587],"이태원동":[37.53151,126.99082],"한남동":[37.54027,126.99802],"건대입구":[37.54044,127.07086],"자양동":[37.5376,127.07054],"구의동":[37.54286,127.08385],"중계동":[37.64603,127.08165],"상계동":[37.66161,127.06571],"하계동":[37.6424,127.07154],"미아동":[37.61734,127.02903],"쌍문동":[37.64777,127.02512],"창동":[37.64754,127.0365],"길음동":[37.61059,127.01932],"청량리동":[37.58821,127.04625],"회기동":[37.59433,127.05178],"제기동":[37.57838,127.03447],"답십리동":[37.57002,127.05467],"군자동":[37.54803,127.07114],"천호동":[37.54591,127.12997],"강일동":[37.56431,127.17427],"길동":[37.54564,127.14296],"둔촌동":[37.5278,127.13624],"암사동":[37.55866,127.143],"명일동":[37.54841,127.15158],"고덕동":[37.56826,127.16394],"잠실역":[37.51275,127.09734],"송파역":[37.50072,127.11122],"가락동":[37.50203,127.12705],"문정동":[37.48357,127.12358],"장지동":[37.47778,127.13292],"오륜동":[37.51684,127.11315],"풍납동":[37.52665,127.11554],"거여동":[37.49279,127.14946],"마천동":[37.49763,127.14738],"위례":[37.47423,127.1422],"석촌동":[37.49972,127.11218],"반포동":[37.50472,126.99828],"잠원동":[37.51825,127.0124],"양재동":[37.48189,127.03603],"방배동":[37.47457,127.00015],"우면동":[37.48303,127.02599],"염곡동":[37.46198,127.04912],"내곡동":[37.45415,127.07162],"역삼동":[37.50528,127.03067],"삼성동":[37.51035,127.06688],"개포동":[37.4891,127.06604],"수서동":[37.48857,127.10524],"세곡동":[37.47422,127.09371],"자곡동":[37.47422,127.09371],"율현동":[37.47266,127.10332],"신사동":[37.52215,127.01743],"논현동":[37.51492,127.02008],"압구정동":[37.52215,127.01743],"청담동":[37.51718,127.04129],"강남역":[37.50023,127.02681],"고속터미널":[37.50504,127.00492],"삼성역":[37.50884,127.06314],"코엑스":[37.51187,127.05911],"서울대입구":[37.48087,126.95332],"강남운전면허시험장":[37.50752,127.07015]};
+
+/* 실제 로지 캡처(2026-12-25 23:58)의 12건 — 샘플 테스트용 */
+const SAMPLE_ROWS = [
+  ['2.1', '45ⓚ경)창곡동547-12전통맛집할매순대국>→감이동500', '과1)용인풍덕천동e편한세상시티수지'],
+  ['5.9', '40ⓚ♣[예약 26일8:00]스틱/즉후/탁송)탁/1톤/30일08:00판교제', 'ㅅ2ㅋ/광명시청/+5'],
+  ['7.5', '15ⓚㅉ$송파구방이동99-9', '일원동644-7'],
+  ['7.9', '40ⓚ경)운중동종가감자탕.서판교점>→판교원마을6단지', '2)광주태전동*++'],
+  ['8.1', '35ⓚ★잠실오징어세상', '경기)남양주호평동천마산로25'],
+  ['8.8', '25ⓚ도곡동양촌리화로구이3/3', '경기)성남야탑동목련마을영남아파트'],
+  ['8.8', '30ⓚ도곡동양촌리화로구이1/3', '경기)용인수지고등학교'],
+  ['9.8', '30ⓚDJ)정자이레[일식]', '동백동월드메르디앙'],
+  ['9.8', '30ⓚ정자동이레', '태전동힐스테이트1차#'],
+  ['9.8', '30ⓚ정자동이레[일식]', '용인동백동호수마을월드메르디앙'],
+  ['8.3', '15ⓚ★[예약 26일8:01]탁송)ⓓ탁/26일15~15:30출/대치동미니', '톨포/서초동미니서초전시장'],
+  ['8.5', '12ⓚ탁송)25일(금)20:00출/분당구분당동', '0.0km수진동 4764-11 1층 차']
+];
+function sampleText(){ return SAMPLE_ROWS.map(r => r.join('\t')).join('\n'); }
+
+/* ── 유틸 ────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+function hashStr(s){ let h = 2166136261; for (let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h>>>0).toString(36); }
+function haversine(a, b){
+  if (!a || !b) return null;
+  const R = 6371.0088, toRad = d => d*Math.PI/180;
+  const dLat = toRad(b.lat-a.lat), dLng = toRad(b.lng-a.lng);
+  const x = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+function fmtTime(ms){ const d = new Date(ms); const p = n => String(n).padStart(2,'0'); return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function feeShort(fee){ if (!fee) return '?'; const k = fee/1000; return (Number.isInteger(k) ? k : k.toFixed(1)) + 'K'; }
+function won(n){ return Number(n).toLocaleString('ko-KR'); }
+function shortName(s, n){ s = String(s||''); return s.length > n ? s.slice(0, n) + '…' : s; }
+function sanitizeRoom(r){ return String(r||'').trim().toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,24); }
+
+/* ── 방 코드 ─────────────────────────────────────────────────────── */
+function resolveInitialRoom(){
+  let q = sanitizeRoom(new URLSearchParams(location.search).get('room'));
+  if (q){ try{ localStorage.setItem(LS_ROOM, q); }catch(e){} return q; }
+  let r = '';
+  try{ r = sanitizeRoom(localStorage.getItem(LS_ROOM)); }catch(e){}
+  if (r) return r;
+  r = 'j' + Math.random().toString(36).slice(2, 6);
+  try{ localStorage.setItem(LS_ROOM, r); }catch(e){}
+  return r;
+}
+
+/* ── 상태 ────────────────────────────────────────────────────────── */
+const state = {
+  room: resolveInitialRoom(),
+  calls: [],
+  view: [],
+  focusId: null,
+  filter: 'all',
+  myLoc: null,            // {lat,lng,label,src}
+  sheetOpen: false,
+  lastRecv: null,
+  lastSig: '',
+  connected: 'off',      // on | wait | off | err
+  lastOkAt: 0,
+  geoBusyCount: 0
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   파서 — 로지 화면 텍스트 → 콜 레코드
+   ══════════════════════════════════════════════════════════════════ */
+const NOISE_LINE = /^(거리|출발지|도착지|오더|배차|완료|화면\s*전환|화면전환|빠른\s*설정|빠른설정|거부|탐색|기본순서|요금\s*\/\s*거리|요금\/거리|포함\s*키워드|제외\s*키워드|키워드|지역|자동배차중|자동\s*배차중|콜\s*대기|콜\s*수요\s*지도|리스트\s*설정|수락|닫기|뒤로|설정)$/;
+
+function findFeeMatch(s){
+  const re = /(\d{1,3})\s*[ⓚkK⒦]/g; let m;
+  while ((m = re.exec(s))){
+    const before = m.index > 0 ? s[m.index-1] : '';
+    const after = s[m.index + m[0].length] || '';
+    if (/[\d.,]/.test(before)) continue;
+    if (after === 'm' || after === 'M') continue;       // 10.0 Km 같은 반경 표기
+    const val = parseInt(m[1], 10);
+    if (val >= 1 && val <= 300) return { value: val, index: m.index, end: m.index + m[0].length };
+  }
+  return null;
+}
+function isServiceTag(tok){
+  const t = String(tok||'').replace(/[\s)]/g,'');
+  if (!t) return true;
+  return /^(탁송|탁|ⓓ탁|탁송탁|탁송ⓓ탁|탁ⓓ탁|탁송탁송)$/.test(t)
+      || /^(스틱|즉후|예약|수동|장거리|왕복|편도|카드|현금|톨포|톨별|톨비|선불|착불|예약제|지정석)$/.test(t)
+      || /^\d+(?:\.\d+)?톤$/.test(t);
+}
+function stripDateTime(tok){
+  return String(tok||'')
+    .replace(/^\d{1,2}\s*일\s*(?:\([월화수목금토일]\))?\s*(?:오전|오후)?\s*\d{1,2}(?::\d{2})?\s*(?:[~\-]\s*\d{1,2}(?::\d{2})?)?\s*(?:출발|출|도착|도)?\s*/, '')
+    .trim();
+}
+function normalizeReserve(g){ return ('예약 ' + String(g||'').trim()).replace(/\s+/g,' ').replace(/(\d+일)/, '$1 '); }
+
+function cleanOrigin(main){
+  let s = String(main||'');
+  s = s.replace(/^경\s*\)\s*/, '');
+  s = s.replace(/^[^가-힣A-Za-z0-9]+/, '');           // ♣ ★ ㅉ$ ^ 등 앞머리 기호 제거
+  let toks = s.split('/').map(x => x.trim()).filter(Boolean);
+  toks = toks.map(tok => tok.replace(/^(?:[가-힣A-Za-z]{1,3}\d*|\d{1,2})\)\s*/, '').trim());  // 탁송)ⓓ탁 · 경기) 같은 앞머리 먼저
+  toks = toks.map(stripDateTime).filter(tok => tok && !isServiceTag(tok));
+  toks = toks.map(tok => tok.replace(/^(?:[가-힣A-Za-z]{1,3}\d*|\d{1,2})\)\s*/, '').trim()).filter(Boolean);
+  let out = toks.join(' ').replace(/[^가-힣A-Za-z0-9\s\[\]().\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  out = out.replace(/^[\s\-]+|[\s\-]+$/g, '');
+  return out || s.replace(/[^가-힣A-Za-z0-9\s\[\]().\-]/g, ' ').replace(/\s+/g,' ').trim();
+}
+function cleanDest(dest){
+  let s = String(dest||'').trim();
+  s = s.replace(/^\d+(?:\.\d+)?\s*(?:km|KM|Km)\s*/i, '');
+  let toks = s.split('/').map(x => x.trim()).filter(Boolean);
+  toks = toks.filter(tok => {
+    if (isServiceTag(tok)) return false;
+    return /[가-힣]{2,}/.test(tok);          // 한글 2글자 이상 없으면 기호/ㅋㅋ 조각
+  });
+  s = toks.join(' ');
+  if (!s) s = String(dest||'').trim();
+  s = s.replace(/^(?:[가-힣A-Za-z]{1,3}\d*|\d{1,2})\)\s*/, '');
+  s = s.replace(/^[^가-힣A-Za-z0-9]+/, '').replace(/[^가-힣A-Za-z0-9\s().\-]+$/g, '').replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function classifyLine(ln){
+  const t = ln.trim();
+  if (!t) return { kind:'skip' };
+  if (NOISE_LINE.test(t)) return { kind:'skip' };
+  if (/^\d{1,2}(?:\.\d{1,2})?\s*(?:km|KM|Km)$/.test(t)) return { kind:'skip' };     // 반경 10.0 Km
+  if (/^\d+$/.test(t)) return { kind:'skip' };                                         // 17 (근처 기사님 수)
+  if (/근처\s*기사님\s*수|기사님\s*수/.test(t)) return { kind:'skip' };
+  if (/^.+:\s*\d+(?:\.\d+)?\s*m\s*$/.test(t)) return { kind:'skip' };                 // 한전사거리(교차로):282m
+  if (/^\d{1,2}\.\d$/.test(t)) return { kind:'dist', dist: parseFloat(t) };
+  if (findFeeMatch(t)) return { kind:'origin', value: t };
+  return { kind:'text', value: t };
+}
+
+function parseCalls(rawText){
+  const text = String(rawText || '').replace(/\r/g, '');
+  const lines = text.split('\n').map(s => s.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
+  const tokens = [];
+  for (const ln of lines){
+    // 탭/파이프 3열 한 줄
+    if (ln.includes('\t') || /\s\|\s/.test(ln)){
+      const parts = ln.split(/\t|\s\|\s/).map(s => s.trim()).filter(Boolean);
+      if (parts.length >= 2){
+        const orig = parts.find(p => findFeeMatch(p));
+        if (orig){
+          const distPart = parts.find(p => /^\d{1,2}\.\d$/.test(p));
+          const rest = parts.filter(p => p !== orig && p !== distPart);
+          tokens.push({ kind:'origin', value: orig, dist: distPart ? parseFloat(distPart) : null, destInline: rest[0] || null });
+          continue;
+        }
+      }
+    }
+    tokens.push(classifyLine(ln));
+  }
+
+  const dists = tokens.filter(t => t.kind === 'dist');
+  const origins = tokens.filter(t => t.kind === 'origin');
+  const texts = tokens.filter(t => t.kind === 'text');
+  if (!origins.length) return [];
+
+  let recs = [];
+  // 열 우선(거리열·출발지열·도착지열 따로) 배치 감지 → 같은 순서로 zip
+  const firstOriginIdx = tokens.findIndex(t => t.kind === 'origin');
+  const leadingDists = tokens.slice(0, Math.max(0, firstOriginIdx)).filter(t => t.kind === 'dist').length;
+  if (leadingDists >= 2 && dists.length >= origins.length){
+    for (let i = 0; i < origins.length; i++){
+      recs.push({ originCell: origins[i].value, dist: dists[i] ? dists[i].dist : null, destCell: texts[i] ? texts[i].value : null });
+    }
+  } else {
+    // 순서형: 거리 → 출발지 → 도착지
+    let cur = null, pendDist = null;
+    for (const tk of tokens){
+      if (tk.kind === 'dist'){ pendDist = tk.dist; }
+      else if (tk.kind === 'origin'){
+        cur = { originCell: tk.value, dist: tk.dist != null ? tk.dist : pendDist, destCell: tk.destInline || null };
+        pendDist = null; recs.push(cur);
+      } else if (tk.kind === 'text'){
+        if (cur && !cur.destCell){ cur.destCell = tk.value; }
+        else if (cur && cur.destCell){ /* 다음 레코드 전 여분 텍스트 — 무시 */ }
+      }
+    }
+    // 도착지·거리가 비어 있는 레코드가 있으면 남은 텍스트/거리로 순서대로 메꿈
+    const usedText = new Set(), usedDist = new Set();
+    recs.forEach(r => { if (r.destCell) usedText.add(r.destCell); if (r.dist != null) usedDist.add(r.dist); });
+    const freeTexts = texts.map(t => t.value).filter(v => !usedText.has(v));
+    const freeDists = dists.map(d => d.dist).filter(v => !usedDist.has(v));
+    for (const r of recs){
+      if (!r.destCell && freeTexts.length) r.destCell = freeTexts.shift();
+      if (r.dist == null && freeDists.length) r.dist = freeDists.shift();
+    }
+  }
+  return recs.filter(r => r.originCell);
+}
+
+function parseRow(rec, idx){
+  const originCell = String(rec.originCell || '').trim();
+  const destCell = String(rec.destCell || '').trim();
+  const fm = findFeeMatch(originCell);
+  const fee = fm ? fm.value * 1000 : 0;
+  let rest = fm ? originCell.slice(fm.end) : originCell;
+  const rawAll = originCell + ' ' + destCell;
+
+  let reserve = null;
+  rest = rest.replace(/\[\s*예약\s*([^\]]+?)\s*\]/g, (m, g) => { reserve = normalizeReserve(g); return ' '; });
+  rest = rest.replace(/^\s*예약\s*([^\s\]]+)/, (m, g) => { reserve = normalizeReserve(g); return ' '; });
+
+  const viaParts = rest.split(/\s*(?:>+\s*→|→|->|>+)\s*/).map(s => s.trim()).filter(Boolean);
+  const main = viaParts[0] || '';
+  const viaRaw = viaParts.length > 1 ? viaParts.slice(1).join(' ') : '';
+  const via = viaRaw ? viaRaw.replace(/[♣★☆ㅉ$^~!@#%&=+*?|\\<>"`]/g, '').trim() : null;
+
+  const isTaksong = /탁송|탁\s*\/|ⓓ탁/.test(rawAll);
+  const isVia = viaParts.length > 1 || /경\s*\)/.test(originCell) || /경유/.test(rawAll);
+  const isStick = /스틱/.test(rawAll);
+
+  const origin = cleanOrigin(main);
+  const dest = cleanDest(destCell);
+
+  return {
+    idx, fee, reserve, via: via || null,
+    origin, dest, originRaw: originCell, destRaw: destCell,
+    dist: rec.dist != null ? rec.dist : null,
+    isTaksong, isVia, isStick,
+    id: 'c' + idx + '_' + fee + '_' + hashStr(origin + '|' + dest)
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   지오코딩 — 내장 캐시 → localStorage 캐시 → Nominatim(1req/s)
+   ══════════════════════════════════════════════════════════════════ */
+const GEO_ENTRIES = Object.keys(GEO_BUILTIN).map(k => {
+  const v = GEO_BUILTIN[k];
+  let score = k.length * 2;
+  if (/[동읍면리]$/.test(k)) score += 6;
+  if (/시청|학교|마을|아파트|사거리|역$/.test(k)) score += 3;
+  return { key: k, norm: k.replace(/\s+/g, ''), lat: v[0], lng: v[1], score };
+}).sort((a, b) => b.score - a.score || b.norm.length - a.norm.length);
+
+/* 동/읍/면 이름만 남은 지명(예: 「정자이레[일식]」 → 「정자」)으로도 매칭 */
+const GEO_STEMS = GEO_ENTRIES.filter(e => /[동읍면리]$/.test(e.key) && e.norm.length >= 3)
+  .map(e => ({ stem: e.norm.slice(0, -1), lat: e.lat, lng: e.lng, key: e.key }))
+  .sort((a, b) => b.stem.length - a.stem.length);
+
+let geoCache = {};
+try { geoCache = JSON.parse(localStorage.getItem(LS_GEO) || '{}') || {}; } catch(e){ geoCache = {}; }
+function saveGeoCache(){ try{ localStorage.setItem(LS_GEO, JSON.stringify(geoCache)); }catch(e){} }
+function normGeoKey(s){ return String(s||'').replace(/[\s()\[\]{}·.,\-]/g, ''); }
+
+function geoLocal(text){
+  const n = String(text||'').replace(/\s+/g, '');
+  if (!n) return null;
+  for (const e of GEO_ENTRIES){ if (n.includes(e.norm)) return { lat: e.lat, lng: e.lng, src: 'builtin:' + e.key }; }
+  for (const e of GEO_STEMS){ if (n.startsWith(e.stem)) return { lat: e.lat, lng: e.lng, src: 'stem:' + e.key }; }
+  const k = normGeoKey(text);
+  if (Object.prototype.hasOwnProperty.call(geoCache, k)){
+    const c = geoCache[k];
+    return c ? { lat: c[0], lng: c[1], src: 'cache' } : 'miss';
+  }
+  return null;
+}
+
+const geoQueue = [];
+let geoRunning = false;
+function requestGeocode(text, cb){
+  const local = geoLocal(text);
+  if (local === 'miss'){ cb(null); return; }
+  if (local){ cb(local); return; }
+  geoQueue.push({ text, cbs: [cb] });
+  runGeoQueue();
+}
+async function runGeoQueue(){
+  if (geoRunning) return;
+  geoRunning = true;
+  while (geoQueue.length){
+    const item = geoQueue.shift();
+    let res = null;
+    try { res = await nominatimLookup(item.text); } catch(e){ res = null; }
+    const k = normGeoKey(item.text);
+    geoCache[k] = res ? [res.lat, res.lng] : null;
+    saveGeoCache();
+    item.cbs.forEach(cb => { try{ cb(res); }catch(e){} });
+    if (geoQueue.length) await sleep(1100);
+  }
+  geoRunning = false;
+}
+async function nominatimLookup(text){
+  const base = String(text||'').replace(/[\[\](){}]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!base) return null;
+  const queries = [base];
+  const dong = base.match(/[가-힣]{2,5}(?:동|읍|면|리)/);
+  if (dong && dong[0] !== base) queries.push(dong[0]);
+  const road = base.match(/[가-힣]{2,6}(?:로|길)\s*\d+(?:-\d+)?/);
+  if (road && road[0] !== base) queries.push(road[0]);
+  for (const q of queries){
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=kr&accept-language=ko&q=' + encodeURIComponent(q);
+      const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (Array.isArray(j) && j.length){
+        return { lat: parseFloat(j[0].lat), lng: parseFloat(j[0].lon) };
+      }
+    } catch(e){ /* 다음 질의 */ }
+    await sleep(1100);
+  }
+  return null;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   지도 (Leaflet + OSM)
+   ══════════════════════════════════════════════════════════════════ */
+const DEFAULT_LOC = (GEO_BUILTIN['태평동'] ? { lat: GEO_BUILTIN['태평동'][0], lng: GEO_BUILTIN['태평동'][1], label: '성남 태평동 (기본)', src: 'default' }
+                                          : { lat: 37.4356, lng: 127.1232, label: '성남 태평동 (기본)', src: 'default' });
+state.myLoc = Object.assign({}, DEFAULT_LOC);
+
+const map = L.map('map', { zoomControl:false, attributionControl:true, tap:true });
+map.attributionControl.setPrefix(false);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© OpenStreetMap'
+}).addTo(map);
+map.setView([DEFAULT_LOC.lat, DEFAULT_LOC.lng], 11, { animate:false });
+
+const layerMe = L.layerGroup().addTo(map);
+const layerOthers = L.layerGroup().addTo(map);
+const layerFocus = L.layerGroup().addTo(map);
+
+function feePinIcon(c){
+  return L.divIcon({ className:'lp0', iconSize:[0,0], iconAnchor:[0,0],
+    html: `<div class="feePin ${c.isTaksong ? 'tk' : ''}" data-call="${esc(c.id)}">${feeShort(c.fee)}</div>` });
+}
+function originPinIcon(c){
+  const pk = pickupInfo(c);
+  const l1 = pk.km != null ? (pk.fromRow ? '내 위치에서 ' : '직선 ') + pk.km.toFixed(1) + 'km' : '출발지';
+  const l2 = pk.min != null ? '약 ' + pk.min + '분' : '';
+  return L.divIcon({ className:'lp0', iconSize:[0,0], iconAnchor:[0,0],
+    html: `<div class="pinFocus pinOrig"><div class="pinRow"><div class="pinTag">출발</div><div class="pinLabel"><b>${esc(l1)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}</div></div><div class="pinTip"></div></div>` });
+}
+function destPinIcon(c){
+  const tm = tripMetrics(c);
+  const l1 = feeShort(c.fee);
+  const l2 = tm.estMin != null ? '약 ' + Math.max(1, Math.round(tm.estMin)) + '분 운행' : '도착';
+  return L.divIcon({ className:'lp0', iconSize:[0,0], iconAnchor:[0,0],
+    html: `<div class="pinFocus pinDest"><div class="pinRow"><div class="pinTag">도착</div><div class="pinLabel"><b>${esc(l1)}</b><span>${esc(l2)}</span></div></div><div class="pinTip"></div></div>` });
+}
+function viaPinIcon(){
+  return L.divIcon({ className:'lp0', iconSize:[0,0], iconAnchor:[0,0], html: '<div class="pinVia">경유</div>' });
+}
+function mePinIcon(){
+  return L.divIcon({ className:'lp0', iconSize:[0,0], iconAnchor:[0,0], html: '<div class="meDot"></div><div class="meLbl">내 위치</div>' });
+}
+function drawMe(){
+  layerMe.clearLayers();
+  const p = state.myLoc; if (!p) return;
+  L.circle([p.lat, p.lng], { radius: 900, color:'#2F7CFF', weight:1, opacity:.35, fillColor:'#2F7CFF', fillOpacity:.08, interactive:false }).addTo(layerMe);
+  L.marker([p.lat, p.lng], { icon: mePinIcon(), interactive:false, zIndexOffset:450 }).addTo(layerMe);
+}
+
+/* 지표 */
+function pickupInfo(c){
+  if (c.dist != null) return { km: c.dist, min: Math.max(1, Math.round(c.dist / 25 * 60)), fromRow: true };
+  if (state.myLoc && c.oGeo){
+    const km = haversine(state.myLoc, c.oGeo);
+    return { km, min: km != null ? Math.max(1, Math.round(km / 25 * 60)) : null, fromRow: false };
+  }
+  return { km: null, min: null, fromRow: false };
+}
+function tripMetrics(c){
+  const straightKm = (c.oGeo && c.dGeo) ? haversine(c.oGeo, c.dGeo) : null;
+  let estKm = straightKm != null ? straightKm * 1.28 : null;
+  let estMin = estKm != null ? estKm / 28 * 60 : null;
+  let roadKm = null, roadMin = null;
+  if (c.route){ roadKm = c.route.km; roadMin = c.route.min; estKm = c.route.km; estMin = c.route.min; }
+  if (c.vGeo && !c.route && straightKm != null){
+    const a = haversine(c.oGeo, c.vGeo), b = haversine(c.vGeo, c.dGeo);
+    if (a != null && b != null){ estKm = (a + b) * 1.28; estMin = estKm / 28 * 60; }
+  }
+  const perKm = (estKm && c.fee) ? Math.round(c.fee / estKm) : null;
+  return { straightKm, estKm, estMin, roadKm, roadMin, perKm };
+}
+
+/* 경로 (OSRM 공개 API, 실패 시 직선) */
+const routeCache = {};
+async function fetchRoute(pts){
+  const key = pts.map(p => p.lat.toFixed(4) + ',' + p.lng.toFixed(4)).join(';');
+  if (Object.prototype.hasOwnProperty.call(routeCache, key)) return routeCache[key];
+  const url = 'https://router.project-osrm.org/route/v1/driving/' + pts.map(p => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';') + '?overview=full&geometries=geojson&alternatives=false&steps=false';
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(url, { signal: ctrl.signal });
+    clearTimeout(to);
+    if (!r.ok) throw new Error('osrm ' + r.status);
+    const j = await r.json();
+    const rt = j && j.routes && j.routes[0];
+    if (!rt || !rt.geometry || !rt.geometry.coordinates) throw new Error('no route');
+    const res = { km: rt.distance / 1000, min: rt.duration / 60, geom: rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]) };
+    routeCache[key] = res; return res;
+  } catch(e){
+    routeCache[key] = null; return null;
+  }
+}
+let routeToken = 0;
+async function fetchFocusRoute(c){
+  if (!c || !c.oGeo || !c.dGeo) return;
+  const pts = [c.oGeo, c.vGeo, c.dGeo].filter(Boolean);
+  const key = pts.map(p => p.lat.toFixed(4) + ',' + p.lng.toFixed(4)).join(';');
+  if (c.routeKey === key) return;
+  c.routeKey = key;
+  const tok = ++routeToken;
+  const res = await fetchRoute(pts);
+  if (tok !== routeToken) return;
+  if (state.focusId !== c.id) return;
+  c.route = res || null;
+  renderMap(); renderBar(); renderDetail(); renderList();
+}
+
+/* ── 핀/선 그리기 ──────────────────────────────────────────────── */
+function routeLatLngs(c){
+  if (c.route && c.route.geom && c.route.geom.length > 1) return c.route.geom;
+  if (c.vGeo && c.oGeo && c.dGeo) return [[c.oGeo.lat, c.oGeo.lng], [c.vGeo.lat, c.vGeo.lng], [c.dGeo.lat, c.dGeo.lng]];
+  if (c.oGeo && c.dGeo) return [[c.oGeo.lat, c.oGeo.lng], [c.dGeo.lat, c.dGeo.lng]];
+  return null;
+}
+function renderMap(){
+  layerOthers.clearLayers();
+  layerFocus.clearLayers();
+  const view = state.view;
+  for (const c of view){
+    if (c.id === state.focusId) continue;
+    const p = c.dGeo; if (!p) continue;
+    const m = L.marker([p.lat, p.lng], { icon: feePinIcon(c), zIndexOffset: 300, keyboard: false });
+    m.on('click', () => focusCall(c.id));
+    m.addTo(layerOthers);
+  }
+  const f = getFocus();
+  if (!f) return;
+  const ll = routeLatLngs(f);
+  if (ll){
+    L.polyline(ll, { color:'#ffffff', weight:9, opacity:.96, lineJoin:'round', lineCap:'round', interactive:false }).addTo(layerFocus);
+    L.polyline(ll, { color:'#1E6BFF', weight:5, opacity:.96, lineJoin:'round', lineCap:'round',
+      dashArray: f.route ? null : '12 8', interactive:false }).addTo(layerFocus);
+  }
+  if (f.vGeo){
+    L.marker([f.vGeo.lat, f.vGeo.lng], { icon: viaPinIcon(), zIndexOffset: 400, interactive:false }).addTo(layerFocus);
+  }
+  if (f.oGeo){
+    L.marker([f.oGeo.lat, f.oGeo.lng], { icon: originPinIcon(f), zIndexOffset: 500, interactive:false }).addTo(layerFocus);
+  }
+  if (f.dGeo){
+    L.marker([f.dGeo.lat, f.dGeo.lng], { icon: destPinIcon(f), zIndexOffset: 520, interactive:false }).addTo(layerFocus);
+  }
+}
+
+/* ── 포커스 / 화면 맞춤 ───────────────────────────────────────── */
+function getFocus(){ return state.calls.find(c => c.id === state.focusId) || null; }
+
+function topOverlayHeight(){
+  const tb = $('topbar').getBoundingClientRect();
+  let h = tb.bottom + 6;
+  const fr = $('filterRow');
+  if (fr && getComputedStyle(fr).display !== 'none') h = Math.max(h, fr.getBoundingClientRect().bottom + 4);
+  return h;
+}
+function bottomOverlayHeight(){
+  const b = $('bottom').getBoundingClientRect();
+  return window.innerHeight - b.top + 8;
+}
+let fitTimer = null;
+function fitFocus(c){
+  if (!c) return;
+  const pts = [c.oGeo, c.vGeo, c.dGeo].filter(Boolean).map(p => [p.lat, p.lng]);
+  if (!pts.length) return;
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => {
+    const cur = getFocus();
+    if (!cur || cur.id !== c.id) return;
+    const topH = topOverlayHeight(), botH = bottomOverlayHeight();
+    const pad = { paddingTopLeft: [28, topH + 28], paddingBottomRight: [28, botH + 28], animate: false, maxZoom: 15 };
+    if (pts.length === 1){ map.setView(pts[0], 14, { animate:false }); return; }
+    map.fitBounds(L.latLngBounds(pts), pad);
+  }, 40);
+}
+
+function focusCall(id, opts){
+  opts = opts || {};
+  const c = state.calls.find(x => x.id === id) || null;
+  state.focusId = c ? c.id : null;
+  renderChips(); renderMap(); renderBar(); renderDetail(); renderList(); renderEmpty();
+  if (c){
+    fitFocus(c);
+    fetchFocusRoute(c);
+  }
+}
+
+/* ── 지오코딩 배정 ─────────────────────────────────────────────── */
+function assignGeo(c, which, text){
+  requestGeocode(text, res => {
+    if (!state.calls.includes(c)) return;
+    c[which + 'Geo'] = res ? { lat: res.lat, lng: res.lng } : null;
+    c[which + 'GeoState'] = res ? 'ok' : 'none';
+    if (res){
+      renderMap(); renderChips(); renderBar(); renderDetail(); renderList();
+      if (c.id === state.focusId){
+        fitFocus(c);
+        fetchFocusRoute(c);
+      }
+    }
+  });
+}
+function resolveGeos(calls){
+  for (const c of calls){
+    c.oGeo = null; c.dGeo = null; c.vGeo = null; c.route = null; c.routeKey = '';
+    if (c.origin) assignGeo(c, 'o', c.origin);
+    if (c.via) assignGeo(c, 'v', c.via);
+    if (c.dest) assignGeo(c, 'd', c.dest);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   데이터 흐름
+   ══════════════════════════════════════════════════════════════════ */
+function computeView(){
+  let arr = state.calls.slice();
+  const f = state.filter;
+  if (f === 'high') arr = arr.filter(c => c.fee >= 30000);
+  else if (f === 'taksong') arr = arr.filter(c => c.isTaksong);
+  else if (f === 'novia') arr = arr.filter(c => !c.isVia);
+  if (f === 'fee') arr.sort((a, b) => b.fee - a.fee || a.idx - b.idx);
+  return arr;
+}
+function refreshView(){
+  state.view = computeView();
+  if (!state.view.some(c => c.id === state.focusId)){
+    state.focusId = null;
+    if (state.view.length){
+      let best = state.view[0];
+      for (const c of state.view) if (c.fee > best.fee) best = c;
+      state.focusId = best.id;
+      const bc = best;
+      setTimeout(() => { fitFocus(bc); fetchFocusRoute(bc); }, 0);
+    }
+  }
+}
+function afterDataChange(meta){
+  refreshView();
+  renderChips(); renderEmpty(); renderMap(); renderBar(); renderDetail(); renderList(); updateBrand();
+  const f = getFocus();
+  if (f){ fitFocus(f); fetchFocusRoute(f); }
+  if (meta && meta.source === 'firebase' && state.calls.length){
+    toast('🆕 콜 ' + state.calls.length + '건 수신 · ' + fmtTime(Date.now()));
+    try { if (navigator.vibrate) navigator.vibrate(35); } catch(e){}
+  }
+}
+
+function applyRaw(text, meta){
+  meta = meta || {};
+  if (meta.source === 'firebase'){
+    const sig = hashStr(text);
+    if (sig === state.lastSig) return;   // 같은 내용 재수신 → 무시
+    state.lastSig = sig;
+  }
+  const recs = parseCalls(text);
+  const calls = [];
+  recs.forEach((r, i) => {
+    const p = parseRow(r, i);
+    if (p.origin || p.dest) calls.push(p);
+  });
+  state.calls = calls;
+  state.lastRaw = text;
+  resolveGeos(calls);
+  afterDataChange(meta);
+}
+
+/* ── 실시간 수신 — Firebase RTDB REST (API 키 없음) ────────────────
+   · EventSource 로 RTDB 스트리밍(SSE) 구독 → 누가 PUT 하면 즉시 반영
+   · SSE 가 막히거나 끊겨도 1.2초 fetch 폴링으로 폴백 */
+let sse = null, sseOpen = false, pollTimer = null, pollBusy = false, lastPollText = '';
+
+function roomUrl(){ return DB_URL + '/logiLive/' + encodeURIComponent(state.room) + '.json'; }
+function stopLive(){
+  if (sse){ try { sse.close(); } catch(e){} sse = null; }
+  sseOpen = false;
+  if (pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+}
+function noteOk(){
+  state.lastOkAt = Date.now();
+  if (state.connected !== 'on') setConn('on');
+}
+function subscribeRoom(){
+  stopLive();
+  lastPollText = '';
+  startSSE();
+  pollTimer = setInterval(pollOnce, 1200);
+  pollOnce();
+}
+function startSSE(){
+  if (typeof EventSource === 'undefined') return;
+  try {
+    sse = new EventSource(roomUrl());
+    sse.onopen = () => { sseOpen = true; noteOk(); };
+    sse.onerror = () => { sseOpen = false; };
+    sse.addEventListener('put', ev => {
+      let j = null;
+      try { j = JSON.parse(ev.data); } catch(e){ return; }
+      if (!j) return;
+      if (j.path === '/' || j.path === ''){
+        noteOk();
+        if (j.data == null) return;
+        handleIncoming(j.data);
+      } else {
+        pollOnce();
+      }
+    });
+    sse.addEventListener('patch', () => { noteOk(); pollOnce(); });
+  } catch(e){ sseOpen = false; }
+}
+async function pollOnce(){
+  if (pollBusy) return;
+  pollBusy = true;
+  try {
+    const r = await fetch(roomUrl(), { cache: 'no-store' });
+    if (r.ok){
+      noteOk();
+      const t = await r.text();
+      if (t !== lastPollText){
+        lastPollText = t;
+        if (t && t !== 'null'){
+          let v = null; try { v = JSON.parse(t); } catch(e){}
+          if (v != null) handleIncoming(v);
+        }
+      }
+    } else if (Date.now() - state.lastOkAt > 4000){
+      setConn(r.status === 401 || r.status === 403 ? 'err' : 'wait');
+    }
+  } catch(e){
+    if (Date.now() - state.lastOkAt > 4000) setConn('wait');
+  }
+  pollBusy = false;
+}
+function extractText(v){
+  if (v == null) return '';
+  if (typeof v === 'string'){
+    const s = v.trim();
+    if (!s) return '';
+    if (/^[\[{]/.test(s)){
+      try {
+        const j = JSON.parse(s);
+        if (j && typeof j === 'object'){ const t = extractText(j); if (t) return t; }
+      } catch(e){}
+    }
+    // MacroDroid 딕셔너리 문자열 `{id=text, id=text}` 베스트에포트
+    if (/^\{.*=.*\}$/s.test(s) && (s.match(/=/g) || []).length >= 3){
+      const inner = s.replace(/^\{|\}$/g, '');
+      const parts = inner.split(/,\s*(?=[^{}\s,=]+\s*=)/);
+      const vals = parts.map(p => { const i = p.indexOf('='); return i >= 0 ? p.slice(i + 1).trim() : p.trim(); }).filter(Boolean);
+      if (vals.length >= 3) return vals.join('\n');
+    }
+    return s;
+  }
+  if (typeof v === 'number' || typeof v === 'boolean') return '';
+  if (Array.isArray(v)) return v.map(extractText).filter(Boolean).join('\n');
+  if (typeof v === 'object'){
+    for (const k of ['raw', 'text', 'screen', 'screenText', 'contents', 'content', 'data']){
+      if (Object.prototype.hasOwnProperty.call(v, k)){ const t = extractText(v[k]); if (t) return t; }
+    }
+    const vals = [];
+    for (const k in v){
+      const x = v[k];
+      if (typeof x === 'string') vals.push(x);
+      else if (x && typeof x === 'object' && typeof x.text === 'string') vals.push(x.text);
+    }
+    return vals.join('\n');
+  }
+  return '';
+}
+function extractTs(v){
+  if (v && typeof v === 'object' && !Array.isArray(v)){
+    const t = Number(v.ts || v.timestamp || v.time);
+    if (isFinite(t) && t > 0) return t < 1e11 ? t * 1000 : t;
+  }
+  return null;
+}
+function handleIncoming(v){
+  const text = extractText(v);
+  state.lastRecv = Date.now();
+  updateRecvUI();
+  if (!text) return;
+  applyRaw(text, { source: 'firebase' });
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   렌더링 — UI
+   ══════════════════════════════════════════════════════════════════ */
+const chipsEl = $('chips'), barLine = $('barLine'), barChev = $('barChev'), sheetEl = $('sheet'),
+      detailEl = $('detail'), listEl = $('list'), emptyEl = $('empty'), toastEl = $('toast');
+
+function renderChips(){
+  if (!state.view.length){
+    chipsEl.innerHTML = '';
+    return;
+  }
+  chipsEl.innerHTML = state.view.map(c => {
+    const on = c.id === state.focusId ? ' on' : '';
+    const tk = c.isTaksong ? ' tk' : '';
+    const via = c.isVia ? '<span class="vias">경유</span>' : '';
+    return `<button class="chip${on}${tk}" data-id="${esc(c.id)}"><b>${feeShort(c.fee)}</b>${via}<span>${esc(shortName(c.dest, 9))}</span></button>`;
+  }).join('');
+  chipsEl.querySelectorAll('.chip').forEach(b => { b.onclick = () => focusCall(b.dataset.id); });
+  const on = chipsEl.querySelector('.chip.on');
+  if (on && on.scrollIntoView) { try { on.scrollIntoView({ block:'nearest', inline:'center' }); } catch(e){} }
+}
+
+function renderEmpty(){
+  if (state.calls.length === 0){
+    emptyEl.className = 'empty';
+    emptyEl.style.display = 'flex';
+    emptyEl.innerHTML = `<h3>아직 받은 콜이 없어요</h3>
+      <p>로지 화면을 MacroDroid가 읽어서 쏘면<br>여기에 콜이 바로 지도로 떠요.</p>
+      <button class="ebtn primary" data-act="sample">🧪 샘플 콜 테스트</button>
+      <button class="ebtn" data-act="paste">📋 텍스트 붙여넣기</button>
+      <button class="ebtn dark" data-act="set">⚙️ MacroDroid 설정법</button>`;
+    bindEmpty();
+    return;
+  }
+  if (state.view.length === 0){
+    emptyEl.className = 'empty small';
+    emptyEl.style.display = 'block';
+    emptyEl.innerHTML = '이 필터에 맞는 콜이 없어요';
+    return;
+  }
+  emptyEl.style.display = 'none';
+}
+function bindEmpty(){
+  emptyEl.querySelectorAll('[data-act]').forEach(b => {
+    b.onclick = () => {
+      const a = b.dataset.act;
+      if (a === 'sample') runSample();
+      else if (a === 'paste') openModal('mPaste');
+      else if (a === 'set') openModal('mSet');
+    };
+  });
+}
+
+function renderBar(){
+  const c = getFocus();
+  if (!c){
+    barLine.innerHTML = state.calls.length ? '<span class="muted">콜을 선택하세요</span>' : '<span class="muted">받은 콜 없음</span>';
+    return;
+  }
+  const meta = [];
+  if (c.dist != null) meta.push(c.dist + 'km');
+  if (c.isTaksong) meta.push('탁송');
+  if (c.isVia) meta.push('경유');
+  barLine.innerHTML = `<span class="bfee${c.isTaksong ? ' tk' : ''}">${feeShort(c.fee)}</span>` +
+    `<span class="borig">${esc(shortName(c.origin, 12))}</span>` +
+    `<span class="barr">→</span>` +
+    `<span class="bdest">${esc(shortName(c.dest, 12))}</span>` +
+    (meta.length ? `<span class="bmeta">${esc(meta.join(' · '))}</span>` : '');
+}
+
+function renderDetail(){
+  const c = getFocus();
+  if (!c){ detailEl.innerHTML = ''; return; }
+  const m = tripMetrics(c);
+  const pk = pickupInfo(c);
+  const tags = [];
+  if (c.isTaksong) tags.push('<span class="tag tk">탁송</span>');
+  if (c.isVia) tags.push('<span class="tag via">경유</span>');
+  if (c.reserve) tags.push(`<span class="tag res">${esc(c.reserve)}</span>`);
+  if (c.isStick) tags.push('<span class="tag live">스틱</span>');
+
+  const rows = [];
+  rows.push(`<div class="drow"><span class="dk">출발</span><span class="dv">${esc(c.origin || '(출발지 미상)')}</span></div>`);
+  if (c.via) rows.push(`<div class="drow"><span class="dk">경유</span><span class="dv">${esc(c.via)}</span></div>`);
+  rows.push(`<div class="drow"><span class="dk">도착</span><span class="dv">${esc(c.dest || '(도착지 미상)')}</span></div>`);
+  rows.push(`<div class="drow"><span class="dk">요금</span><span class="dv"><b>${won(c.fee)}원</b>${tags.join('')}</span></div>`);
+
+  const dParts = [];
+  if (m.straightKm != null) dParts.push(`직선 ${m.straightKm.toFixed(1)}km`);
+  if (m.roadKm != null) dParts.push(`도로 ${m.roadKm.toFixed(1)}km · 약 ${Math.max(1, Math.round(m.roadMin))}분`);
+  else if (m.estKm != null) dParts.push(`도로 예상 ${m.estKm.toFixed(1)}km · 약 ${Math.max(1, Math.round(m.estMin))}분`);
+  if (m.perKm != null) dParts.push(`<b>km당 ${won(m.perKm)}원</b>`);
+  if (dParts.length) rows.push(`<div class="drow"><span class="dk">거리</span><span class="dv">${dParts.join(' · ')}</span></div>`);
+
+  const pParts = [];
+  if (pk.km != null) pParts.push(`${pk.fromRow ? '로지 표시 거리' : '내 위치에서'} ${pk.km.toFixed(1)}km · 약 ${pk.min}분`);
+  if (c.oGeoState === 'none' && !c.oGeo) pParts.push('출발지 위치 못 찾음');
+  if (c.dGeoState === 'none' && !c.dGeo) pParts.push('도착지 위치 못 찾음');
+  if (pParts.length) rows.push(`<div class="drow"><span class="dk">픽업</span><span class="dv dhint">${esc(pParts.join(' · '))}</span></div>`);
+
+  detailEl.innerHTML = rows.join('');
+}
+
+function renderList(){
+  if (!state.view.length){ listEl.innerHTML = '<div class="dhint">표시할 콜이 없어요</div>'; return; }
+  listEl.innerHTML = state.view.map(c => {
+    const on = c.id === state.focusId ? ' on' : '';
+    const tk = c.isTaksong ? ' tk' : '';
+    const flags = [c.isTaksong ? '탁송' : '', c.isVia ? '경유' : '', c.reserve ? '예약' : ''].filter(Boolean).join('·');
+    return `<button class="lrow${on}${tk}" data-id="${esc(c.id)}">
+      <span class="lfee">${feeShort(c.fee)}</span>
+      <span class="ldist">${c.dist != null ? c.dist + 'km' : ''}</span>
+      <span class="lroute">${esc(c.origin)} <span style="color:#94a3b8">→</span> ${esc(c.dest)}</span>
+      <span class="lflags">${esc(flags)}</span>
+    </button>`;
+  }).join('');
+  listEl.querySelectorAll('.lrow').forEach(b => {
+    b.onclick = () => { focusCall(b.dataset.id); setSheet(false); };
+  });
+}
+
+function updateBrand(){ $('brandN').textContent = state.calls.length; }
+
+let toastTimer = null;
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function setConn(kind){
+  state.connected = kind;
+  const dots = [$('connDot'), $('setDot')];
+  dots.forEach(d => { if (d) d.className = 'dot ' + kind; });
+  updateRecvUI();
+}
+function updateRecvUI(){
+  const st = $('setStatus');
+  if (!st) return;
+  const base = state.connected === 'on' ? '실시간 연결됨' : state.connected === 'wait' ? '연결 중…'
+    : state.connected === 'err' ? '수신 오류(권한/네트워크)' : '오프라인 (실시간 수신 꺼짐)';
+  st.textContent = base + (state.lastRecv ? ' · 마지막 수신 ' + fmtTime(state.lastRecv) : ' · 아직 받은 데이터 없음');
+}
+
+/* ── 시트(하단 접이식) ───────────────────────────────────────── */
+function setSheet(open){
+  state.sheetOpen = !!open;
+  sheetEl.classList.toggle('open', state.sheetOpen);
+  barChev.classList.toggle('open', state.sheetOpen);
+  if (state.sheetOpen){ renderDetail(); renderList(); }
+}
+$('bar').addEventListener('click', () => setSheet(!state.sheetOpen));
+
+/* ── 필터 ──────────────────────────────────────────────────────── */
+function setFilter(f){
+  state.filter = f;
+  document.querySelectorAll('#filterRow button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+  refreshView();
+  renderChips(); renderEmpty(); renderMap(); renderBar(); renderDetail(); renderList();
+  const fc = getFocus();
+  if (fc){ fitFocus(fc); fetchFocusRoute(fc); }
+  document.body.classList.remove('filter-open');
+}
+document.querySelectorAll('#filterRow button').forEach(b => {
+  b.addEventListener('click', () => setFilter(b.dataset.f));
+});
+
+/* ── 샘플 / 붙여넣기 ──────────────────────────────────────────── */
+function runSample(){
+  applyRaw(sampleText(), { source: 'sample' });
+  closeModals();
+  toast('🧪 샘플 콜 ' + state.calls.length + '건을 지도에 띄웠어요');
+}
+function runPaste(){
+  const t = $('pasteArea').value || '';
+  if (!t.trim()){ toast('붙여넣은 텍스트가 없어요'); return; }
+  applyRaw(t, { source: 'paste' });
+  closeModals();
+  toast('📋 콜 ' + state.calls.length + '건을 지도에 띄웠어요');
+}
+
+/* ── 모달 ─────────────────────────────────────────────────────── */
+function openModal(id){
+  if (id === 'mSet') renderSettings();
+  $(id).classList.add('open');
+}
+function closeModals(){ document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); }
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => $(b.dataset.close).classList.remove('open'); });
+document.querySelectorAll('.modal').forEach(m => { m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); }); });
+
+function mdUrl(){ return DB_URL + '/logiLive/' + state.room + '.json'; }
+function renderSettings(){
+  $('roomInput').value = state.room;
+  $('roomUrl').textContent = location.origin + location.pathname + '?room=' + state.room;
+  $('mdUrl').textContent = mdUrl();
+  $('mdBody').textContent = '{"raw":"{v=ScreenContents}","ts":"{epoch_time}"}';
+  $('mdBody2').textContent = '{"raw":{vjson=ScreenContents},"ts":{epoch_time}}';
+  $('curlCmd').textContent = 'curl -X PUT -H "Content-Type: application/json" -d \'{"raw":"<로지 화면 텍스트>","ts":"1"}\' "' + mdUrl() + '"';
+  $('locText').textContent = '지금: ' + (state.myLoc ? state.myLoc.label : '없음');
+  setConn(state.connected);
+}
+function applyRoom(){
+  const r = sanitizeRoom($('roomInput').value);
+  if (!r){ toast('방 코드는 영문·숫자 1~24자로 넣어 주세요'); return; }
+  state.room = r;
+  state.lastSig = '';
+  try{ localStorage.setItem(LS_ROOM, r); }catch(e){}
+  try{
+    const u = new URL(location.href); u.searchParams.set('room', r); history.replaceState(null, '', u.toString());
+  }catch(e){}
+  subscribeRoom();
+  renderSettings();
+  toast('방 코드를 ' + r + '(으)로 바꿨어요');
+}
+
+/* 복사 */
+function copyText(text, btn){
+  const done = ok => { const old = btn.dataset.label || btn.textContent; btn.textContent = ok ? '복사됨 ✓' : '복사 실패'; setTimeout(() => { btn.textContent = btn.dataset.label || old; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(() => done(true)).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done){
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); done(ok);
+  } catch(e){ done(false); }
+}
+
+/* ── 내 위치 ─────────────────────────────────────────────────── */
+function useGps(){
+  if (!navigator.geolocation){ toast('이 브라우저는 GPS를 못 써요'); return; }
+  toast('📍 GPS 위치 요청 중…');
+  navigator.geolocation.getCurrentPosition(p => {
+    state.myLoc = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'GPS 현위치 ±' + Math.round(p.coords.accuracy) + 'm', src: 'gps' };
+    drawMe(); renderMap(); renderBar(); renderDetail(); renderSettings();
+    toast('📍 GPS 현위치로 설정했어요');
+  }, err => {
+    toast('GPS 실패(' + (err && err.message || 'denied') + ') — 기본 위치 사용');
+  }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+}
+function useDefaultLoc(){
+  state.myLoc = Object.assign({}, DEFAULT_LOC);
+  drawMe(); renderMap(); renderBar(); renderDetail(); renderSettings();
+  toast('성남 태평동 기본 위치로 되돌렸어요');
+}
+
+/* ── 이벤트 바인딩 ───────────────────────────────────────────── */
+$('btnPaste').onclick = () => openModal('mPaste');
+$('btnSet').onclick = () => openModal('mSet');
+$('btnFilter').onclick = () => document.body.classList.toggle('filter-open');
+$('btnPasteGo').onclick = runPaste;
+$('btnSample3').onclick = runSample;
+$('btnSample4').onclick = runSample;
+$('btnPaste2').onclick = () => openModal('mPaste');
+$('btnPaste3').onclick = () => openModal('mPaste');
+$('btnSet2').onclick = () => openModal('mSet');
+$('btnClear').onclick = () => { state.calls = []; state.view = []; state.focusId = null; state.lastSig = ''; layerFocus.clearLayers(); layerOthers.clearLayers(); renderChips(); renderEmpty(); renderMap(); renderBar(); renderDetail(); renderList(); updateBrand(); toast('콜을 지웠어요'); };
+$('btnRoomApply').onclick = applyRoom;
+$('cpUrl').onclick = () => copyText(mdUrl(), $('cpUrl'));
+$('cpBody').onclick = () => copyText('{"raw":"{v=ScreenContents}","ts":"{epoch_time}"}', $('cpBody'));
+$('cpBody2').onclick = () => copyText('{"raw":{vjson=ScreenContents},"ts":{epoch_time}}', $('cpBody2'));
+$('cpCurl').onclick = () => copyText($('curlCmd').textContent, $('cpCurl'));
+$('btnGps').onclick = useGps;
+$('btnDefaultLoc').onclick = useDefaultLoc;
+
+function applyViewportClass(){
+  const short = window.innerHeight < 560;
+  document.body.classList.toggle('short', short);
+  if (!short) document.body.classList.remove('filter-open');
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  applyViewportClass();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { map.invalidateSize(); const f = getFocus(); if (f) fitFocus(f); }, 120);
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   부팅
+   ══════════════════════════════════════════════════════════════════ */
+function boot(){
+  applyViewportClass();
+  drawMe();
+  renderChips(); renderEmpty(); renderBar(); renderDetail(); renderList(); updateBrand();
+  subscribeRoom();
+  // URL 에 room 이 있으면 이미 state.room 에 반영됨
+  renderSettings();
+  // GPS가 가능하면(허용된 경우) 조용히 시도
+  if (navigator.permissions && navigator.permissions.query){
+    navigator.permissions.query({ name:'geolocation' }).then(p => {
+      if (p.state === 'granted') useGps();
+    }).catch(() => {});
+  }
+}
+boot();
+
+/* 테스트/디버그용 (읽기·호출) */
+window.LOGI = {
+  state, map, parseCalls, parseRow, applyRaw, sampleText, SAMPLE_ROWS,
+  focusCall, runSample, setFilter, setSheet, applyRoom, mdUrl, extractText,
+  GEO_BUILTIN, haversine, tripMetrics, getFocus, fitFocus, layers:{layerMe, layerOthers, layerFocus}
+};
+})();
+</script>
+</body>
+</html>
